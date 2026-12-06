@@ -460,11 +460,23 @@ export function normalizeBody(text) {
 // Frontmatter parsing (display header; spec_version cross-check)
 // ---------------------------------------------------------------------------
 
+// Python's str.strip(chars): drop every leading and trailing character that
+// is in chars. A loop, so a long run of them costs linear time.
+function stripChars(s, chars) {
+  let a = 0, b = s.length;
+  while (a < b && chars.includes(s[a])) a++;
+  while (b > a && chars.includes(s[b - 1])) b--;
+  return s.slice(a, b);
+}
+
 /**
  * Returns { ok, fmSpec, reason }. ok is true only when a YAML frontmatter
  * block is present: first line exactly '---' and a later line exactly '---'.
  * fmSpec is the frontmatter's declared spec_version if found before the
- * closing delimiter. Port of lens.py parse_frontmatter().
+ * closing delimiter: the value of the first line that carries the key, bare
+ * or in single or double quotes, with a non-empty value. Only spaces and
+ * tabs count as whitespace in that line (ERRATA E13). Port of lens.py
+ * parse_frontmatter().
  */
 export function parseFrontmatter(raw) {
   if (raw.startsWith("﻿")) raw = raw.slice(1);
@@ -476,9 +488,14 @@ export function parseFrontmatter(raw) {
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i].replace(/\r+$/, "");
     if (line === "---") return { ok: true, fmSpec, reason: null };
-    const m = line.match(/^\s*spec_version\s*:\s*(.+?)\s*$/);
+    // E13: the key is bare or in single or double quotes, and only spaces
+    // and tabs count as whitespace in the line.
+    const m = line.match(/^[ \t]*(?:spec_version|"spec_version"|'spec_version')[ \t]*:/);
     if (m && fmSpec === null) {
-      fmSpec = m[1].trim().replace(/^["']+/, "").replace(/["']+$/, "");
+      // Trim spaces and tabs, then every quote character at either end.
+      // An empty value is not the declaration, so keep looking.
+      const value = stripChars(stripChars(line.slice(m[0].length), " \t"), "\"'");
+      if (stripChars(value, " \t")) fmSpec = value;
     }
   }
   return { ok: false, fmSpec, reason: "missing closing '---' frontmatter delimiter" };
@@ -593,10 +610,11 @@ function checkConformance(payload, missing, fmOk, fmReason, fmSpec, blockCount) 
   // 1. Frontmatter presence (independent of body_hash).
   if (!fmOk) {
     errors.push(`YAML frontmatter missing or malformed: ${fmReason}`);
-  } else if (!fmSpec || !fmSpec.trim()) {
+  } else if (!fmSpec || !stripChars(fmSpec, " \t")) {
     // E13: §3.1 requires the frontmatter to declare spec_version. A missing
-    // line, an empty or whitespace-only value (quoted or not), or a quoted
-    // key counts as not declared: one issue, and no E5 warning on top.
+    // line, or a value that is empty or only spaces and tabs once its
+    // quotes are stripped, counts as not declared: one issue, and no E5
+    // warning on top.
     errors.push("YAML frontmatter does not declare spec_version (spec §3.1)");
   } else if (typeof payload.spec_version === "string"
              && fmSpec !== payload.spec_version) {

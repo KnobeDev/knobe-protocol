@@ -201,7 +201,9 @@ def parse_frontmatter(raw):
     """Return (ok, fm_spec, reason). ok is True only when a YAML frontmatter
     block is present: the first line is exactly '---' and a later line is
     exactly '---'. fm_spec is the frontmatter's declared spec_version if found
-    before the closing delimiter."""
+    before the closing delimiter: the value of the first line that carries the
+    key, bare or in single or double quotes, with a non-empty value. Only
+    spaces and tabs count as whitespace in that line (ERRATA E13)."""
     if raw.startswith('﻿'):
         raw = raw[1:]
     lines = raw.split('\n')
@@ -211,9 +213,14 @@ def parse_frontmatter(raw):
     for i in range(1, len(lines)):
         if lines[i].rstrip('\r') == '---':
             return (True, fm_spec, None)
-        m = re.match(r'\s*spec_version\s*:\s*(.+?)\s*$', lines[i].rstrip('\r'))
+        line = lines[i].rstrip('\r')
+        m = re.match(r'[ \t]*(?:spec_version|"spec_version"|\'spec_version\')[ \t]*:', line)
         if m and fm_spec is None:
-            fm_spec = m.group(1).strip().strip('"\'')
+            # Trim spaces and tabs, then every quote character at either end.
+            # An empty value is not the declaration, so keep looking.
+            value = line[m.end():].strip(' \t').strip('"\'')
+            if value.strip(' \t'):
+                fm_spec = value
     return (False, fm_spec, "missing closing '---' frontmatter delimiter")
 
 
@@ -257,10 +264,11 @@ def check_conformance(payload, missing, fm_ok, fm_reason, fm_spec, block_count):
     #    frontmatter block; without it the file is not a conformant KNOBE.
     if not fm_ok:
         errors.append(f"YAML frontmatter missing or malformed: {fm_reason}")
-    elif not fm_spec or not fm_spec.strip():
+    elif not fm_spec or not fm_spec.strip(' \t'):
         # E13: §3.1 requires the frontmatter to declare spec_version. A missing
-        # line, an empty or whitespace-only value (quoted or not), or a quoted
-        # key counts as not declared: one issue, and no E5 warning on top.
+        # line, or a value that is empty or only spaces and tabs once its
+        # quotes are stripped, counts as not declared: one issue, and no E5
+        # warning on top.
         errors.append("YAML frontmatter does not declare spec_version (spec §3.1)")
     elif (isinstance(payload.get("spec_version"), str)
           and fm_spec != payload.get("spec_version")):
