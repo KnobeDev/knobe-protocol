@@ -73,7 +73,7 @@ const VECTORS = [
   {
     file: "frontmatter-no-spec-version.knobe.md",
     title: "Frontmatter Without Spec Version",
-    summary: "Pins that a frontmatter block which does not declare spec_version makes the file nonconforming without affecting integrity (proposed E13).",
+    summary: "Pins that a frontmatter block which does not declare spec_version makes the file nonconforming without affecting integrity.",
     frontmatter: ['title: "Frontmatter Without Spec Version"'],
     body: [
       "# Frontmatter Without Spec Version",
@@ -85,7 +85,7 @@ const VECTORS = [
   {
     file: "body-after-preamble.knobe.md",
     title: "Body After Preamble",
-    summary: "Pins that frontmatter must begin on line 1: with a line of text above the opening delimiter the file has no frontmatter, and a sealed body_hash makes it unreadable (proposed E14).",
+    summary: "Pins that frontmatter must begin on line 1: with a line of text above the opening delimiter the file has no frontmatter, and a sealed body_hash makes it unreadable.",
     preamble: "Forwarded note: please read the file below before class.\n",
     frontmatter: ['title: "Body After Preamble"', 'spec_version: "1.0"'],
     body: RULED_BODY(
@@ -98,7 +98,7 @@ const VECTORS = [
   {
     file: "body-horizontal-rules.knobe.md",
     title: "Body Horizontal Rules",
-    summary: "Positive control for E14: horizontal rules in the body are ordinary content and the body verifies (proposed E14).",
+    summary: "Positive control: horizontal rules in the body are ordinary content and the body verifies.",
     frontmatter: ['title: "Body Horizontal Rules"', 'spec_version: "1.0"'],
     body: RULED_BODY(
       "Body Horizontal Rules",
@@ -110,7 +110,7 @@ const VECTORS = [
   {
     file: "leading-bom-body-hash.knobe.md",
     title: "Leading BOM With Body Hash",
-    summary: "Pins that one leading UTF-8 byte-order mark is skipped when locating the body, as it is when checking for frontmatter, so a sealed body_hash still verifies (E14).",
+    summary: "Pins that one leading UTF-8 byte-order mark is skipped when locating the body, as it is when checking for frontmatter, so a sealed body_hash still verifies.",
     opening: "﻿---",
     frontmatter: ['title: "Leading BOM With Body Hash"', 'spec_version: "1.0"'],
     body: RULED_BODY(
@@ -123,7 +123,7 @@ const VECTORS = [
   {
     file: "opening-delimiter-trailing-cr.knobe.md",
     title: "Opening Delimiter Trailing CR",
-    summary: "Pins that trailing carriage returns on the opening delimiter line are ignored when locating the body, as they are when checking for frontmatter, so a sealed body_hash still verifies (E14).",
+    summary: "Pins that trailing carriage returns on the opening delimiter line are ignored when locating the body, as they are when checking for frontmatter, so a sealed body_hash still verifies.",
     opening: "---\r\r",
     frontmatter: ['title: "Opening Delimiter Trailing CR"', 'spec_version: "1.0"'],
     body: RULED_BODY(
