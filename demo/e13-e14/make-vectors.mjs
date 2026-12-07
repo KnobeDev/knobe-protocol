@@ -1,7 +1,8 @@
-// Builds the five interpretation vectors for E13 and E14 (issue #22),
-// in the shape of the existing interpretation set: a two-line frontmatter
-// (title, spec_version), a body that states the expected result, and one
-// payload block sealed by knobe-core.js's seal().
+// Builds the five interpretation vectors for E13 and E14 (issue #22) and
+// the three for the CRLF fallback (issue #32), in the shape of the existing
+// interpretation set: a two-line frontmatter (title, spec_version), a body
+// that states the expected result, and one payload block sealed by
+// knobe-core.js's seal().
 //
 //   node demo/e13-e14/make-vectors.mjs     (from the repository root)
 //
@@ -26,11 +27,11 @@ function b64Wrapped(str, width = 76) {
   return lines.join("\n");
 }
 
-function basePayload(title, summary) {
+function basePayload(title, summary, created = "2026-11-23") {
   return {
     attribution: { sources: [{ author: "Joshua Hori", contribution: "Test vector author" }] },
     content_type: "original",
-    created_date: "2026-11-23",
+    created_date: created,
     license: "CC0 1.0",
     privacy_level: "public",
     quarantine_status: "quarantine",
@@ -43,15 +44,29 @@ function basePayload(title, summary) {
 // frontmatter: lines between the delimiters. body: the body text.
 // sealBody: whether the payload seals a body_hash. preamble: text placed
 // above the opening delimiter after sealing. opening: the bytes of line 1
-// (default `---`), for a leading BOM or trailing CRs.
-async function build({ title, summary, frontmatter, body, sealBody, preamble = "", opening = "---" }) {
-  const payload = basePayload(title, summary);
+// (default `---`), for a leading BOM or trailing CRs. created: the sealed
+// created_date. eol: the line ending the finished file is saved with
+// (default LF); every LF in it becomes this.
+async function build({ title, summary, frontmatter, body, sealBody, preamble = "", opening = "---", created, eol = "\n" }) {
+  const payload = basePayload(title, summary, created);
   if (sealBody) payload.body_hash = await sha256Hex(normalizeBody(body));
   const { payload: sealed } = await seal(payload);
-  return preamble
+  const text = preamble
     + [opening, ...frontmatter, "---"].join("\n") + "\n\n"
     + body + "\n\n"
     + BEGIN + "\n" + b64Wrapped(canonicalize(sealed)) + "\n" + END + "\n";
+  return eol === "\n" ? text : text.replaceAll("\n", eol);
+}
+
+// A complete, separately sealed payload block in CRLF form: BEGIN, data and
+// END, each line ending in CR LF except the last, which the caller ends.
+async function crlfFormBlock() {
+  const { payload: sealed } = await seal(basePayload(
+    "Quoted Block",
+    "A complete payload block quoted in CRLF form inside another file's body. There it is body content, not that file's payload block.",
+    "2026-12-06",
+  ));
+  return [BEGIN, ...b64Wrapped(canonicalize(sealed)).split("\n"), END].join("\r\n") + "\r";
 }
 
 const RULED_BODY = (title, lead, expected) => [
@@ -132,6 +147,57 @@ const VECTORS = [
       "The body after the closing delimiter is unchanged since sealing. Expected status: verified, body_verified: yes, conformance: valid.",
     ),
     sealBody: true,
+  },
+  {
+    file: "crlf-whole-file.knobe.md",
+    title: "CRLF Whole File",
+    summary: "Pins that a file saved with CRLF line endings throughout verifies: when no BEGIN marker line ends in a bare LF, a BEGIN marker line ending in CRLF is recognized and the body is located from it.",
+    frontmatter: ['title: "CRLF Whole File"', 'spec_version: "1.0"'],
+    body: [
+      "# CRLF Whole File",
+      "",
+      "Every line of this file ends in CR LF, as a Windows checkout with `core.autocrlf` or an editor set to CRLF saves it. No line is the BEGIN marker followed by a bare LF, so a verifier recognizes the BEGIN marker line ending in CR LF and locates the body from it.",
+      "",
+      "The body hash normalizes line endings (spec §6, step 2), so the body sealed with LF line endings still matches. Expected status: verified, body_verified: yes, conformance: valid.",
+    ].join("\n"),
+    sealBody: true,
+    created: "2026-12-06",
+    eol: "\r\n",
+  },
+  {
+    file: "cr-only-line-endings.knobe.md",
+    title: "CR Only Line Endings",
+    summary: "Control: a file that uses CR alone as its line ending is unreadable. Lines are found by LF, so it has no BEGIN marker line.",
+    frontmatter: ['title: "CR Only Line Endings"', 'spec_version: "1.0"'],
+    body: [
+      "# CR Only Line Endings",
+      "",
+      "Every line of this file ends in a lone CR, with no LF anywhere. Lines are found by LF, and a CR that is not followed by LF is not a line ending when a verifier looks for delimiters and markers. So this file has no BEGIN marker line and no payload block.",
+      "",
+      "Expected status: unreadable, body_verified: omitted, conformance: invalid.",
+    ].join("\n"),
+    sealBody: true,
+    created: "2026-12-06",
+    eol: "\r",
+  },
+  {
+    file: "crlf-block-in-lf-body.knobe.md",
+    title: "CRLF Block In LF Body",
+    summary: "Pins that in a file whose BEGIN marker line ends in a bare LF, a complete payload block written with CRLF line endings is ordinary body content: not a payload block, not counted, and no multi-block warning.",
+    frontmatter: ['title: "CRLF Block In LF Body"', 'spec_version: "1.0"'],
+    body: [
+      "# CRLF Block In LF Body",
+      "",
+      "This file uses LF line endings, and its payload block is the last thing in it. The block quoted below is complete (BEGIN marker, data and END marker), and each of its lines ends in CR LF.",
+      "",
+      await crlfFormBlock(),
+      "",
+      "Because this file has a BEGIN marker line ending in a bare LF, a marker line ending in CR LF is ordinary text. The quoted block is not a payload block, does not count toward the block count and raises no multi-block warning. The sealed body_hash covers it like any other body text.",
+      "",
+      "Expected status: verified, body_verified: yes, conformance: valid.",
+    ].join("\n"),
+    sealBody: true,
+    created: "2026-12-06",
   },
 ];
 

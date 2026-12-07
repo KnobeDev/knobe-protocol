@@ -50,7 +50,21 @@ The protocol itself is frozen at v1.0 (see [GOVERNANCE.md](GOVERNANCE.md)); entr
     engines disagreed, the scripts that build them and the vectors, and
     a table of results across `lens.py`, `knobe-core.js`, knobe-go and
     knobe-rs.
-  - The cross-language corpus grows to 50 files; counts on the README,
+  - CRLF fallback (#32): `lens.py`, `knobe-core.js` (all three copies)
+    and the browser Lens recognize a BEGIN marker line ending in CRLF
+    when the file has no BEGIN marker line ending in a bare LF, at block
+    detection and at body location. A file saved with CRLF line endings
+    throughout now gets its real verdict instead of `unreadable`. In a
+    file read in the LF form, a CRLF-form marker line stays ordinary
+    text. `interpretation/crlf-whole-file.knobe.md` (verified · yes ·
+    valid), the control `interpretation/cr-only-line-endings.knobe.md`
+    (unreadable · — · invalid) and
+    `interpretation/crlf-block-in-lf-body.knobe.md` (verified · yes ·
+    valid) pin it. None of the 144 `.knobe.md` files tracked before this
+    change changes verdict, and a whole-file CRLF copy of each of the
+    141 that contain no CR gets its LF original's result in all three
+    engines.
+  - The cross-language corpus grows to 53 files; counts on the README,
     `/lens`, `/implementations`, `/test-vectors` and `/mcp` updated.
 
 ### 2026-11-21

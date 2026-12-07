@@ -63,6 +63,18 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const BEGIN_MARKER = "-----BEGIN KNOBE B64-----";
 const END_MARKER = "-----END KNOBE B64-----";
 const BLOCK_RE = /(?:^|\n)-----BEGIN KNOBE B64-----\n([\s\S]*?)\n-----END KNOBE B64-----/g;
+const BLOCK_RE_CRLF = /(?:^|\n)-----BEGIN KNOBE B64-----\r\n([\s\S]*?)\n-----END KNOBE B64-----/g;
+
+// The line ending BEGIN marker lines are read with: a bare LF if any line of
+// the file is the marker text followed by LF with no CR before it, otherwise
+// CRLF (ERRATA E15). So a file saved with CRLF line endings throughout still
+// verifies, and in a file read in the LF form a CRLF-form marker line is
+// ordinary text. Lines are found by LF, so a file that uses CR alone as its
+// line ending has no marker line in either form.
+function beginMarkerEol(raw) {
+  const lfLine = BEGIN_MARKER + "\n";
+  return raw.startsWith(lfLine) || raw.includes("\n" + lfLine) ? "\n" : "\r\n";
+}
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -747,7 +759,9 @@ export async function verify(input) {
     }
   }
 
-  const blocks = Array.from(raw.matchAll(BLOCK_RE), (m) => m[1]);
+  const beginEol = beginMarkerEol(raw);
+  const blocks = Array.from(
+    raw.matchAll(beginEol === "\n" ? BLOCK_RE : BLOCK_RE_CRLF), (m) => m[1]);
   if (!blocks.length) return unreadableReport("no payload block found", blocks);
 
   // --- decode + parse the last block, rejecting ambiguous/illegal JSON ---
@@ -814,7 +828,7 @@ export async function verify(input) {
   let bodyResult = null;
   let bodyVerified = "omitted";
   if (state === "verified" && "body_hash" in payload && blocks.length === 1) {
-    const marker = "\n" + BEGIN_MARKER + "\n";
+    const marker = "\n" + BEGIN_MARKER + beginEol;
     const markerIdx = raw.lastIndexOf(marker);
     const pre = markerIdx !== -1 ? raw.slice(0, markerIdx) : "";
     const bodyStart = findBodyStart(pre);
@@ -871,7 +885,7 @@ export async function read(input) {
 
   const fm = parseFrontmatter(raw);
   let body = null;
-  const marker = "\n" + BEGIN_MARKER + "\n";
+  const marker = "\n" + BEGIN_MARKER + beginMarkerEol(raw);
   const markerIdx = raw.lastIndexOf(marker);
   if (markerIdx !== -1 && report.block_count === 1) {
     const pre = raw.slice(0, markerIdx);

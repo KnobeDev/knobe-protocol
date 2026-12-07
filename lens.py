@@ -246,6 +246,20 @@ def _find_body_start(pre):
         idx = nl + 1
 
 
+BEGIN_MARKER = '-----BEGIN KNOBE B64-----'
+
+
+def _begin_marker_eol(raw):
+    """Return the line ending BEGIN marker lines are read with: a bare LF if
+    any line of the file is the marker text followed by LF with no CR before
+    it, otherwise CRLF (ERRATA E15). Lines are found by LF, so a file that
+    uses CR alone as its line ending has no marker line in either form."""
+    lf_line = BEGIN_MARKER + '\n'
+    if raw.startswith(lf_line) or ('\n' + lf_line) in raw:
+        return '\n'
+    return '\r\n'
+
+
 def _unreadable(reason, blocks, payload=None):
     n = len(blocks)
     return {"state": "unreadable", "reason": reason,
@@ -375,8 +389,13 @@ def verify(path):
     except UnicodeDecodeError as e:
         return _unreadable(f"file is not valid UTF-8: {e}", [])
 
+    # A BEGIN marker line ends in a bare LF. Only when the file has no such
+    # line is a BEGIN marker line ending in CRLF recognized instead (ERRATA
+    # E15), so a file saved with CRLF line endings throughout still verifies.
+    # In a file read in the LF form, a CRLF-form marker line is ordinary text.
+    begin_eol = _begin_marker_eol(raw)
     blocks = re.findall(
-        r'(?:^|\n)-----BEGIN KNOBE B64-----\n(.*?)\n-----END KNOBE B64-----',
+        r'(?:^|\n)' + BEGIN_MARKER + begin_eol + r'(.*?)\n-----END KNOBE B64-----',
         raw, re.DOTALL)
     if not blocks:
         return _unreadable("no payload block found", blocks)
@@ -471,7 +490,7 @@ def verify(path):
     body_result = None
     body_verified = "omitted"
     if state == "verified" and "body_hash" in payload and len(blocks) == 1:
-        b64_marker = '\n-----BEGIN KNOBE B64-----\n'
+        b64_marker = '\n' + BEGIN_MARKER + begin_eol
         # rfind (not rindex): a file that begins with the BEGIN marker at byte 0
         # has no preceding newline, so the marker-with-newline is absent. Treat
         # the pre-marker text as empty -> _find_body_start returns None -> the

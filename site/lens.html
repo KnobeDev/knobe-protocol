@@ -286,7 +286,7 @@ footer .fclaim{font-family:Georgia,serif;font-style:italic;color:var(--moss-deep
       </div>
       <p style="margin-top:14px;font-family:-apple-system,system-ui,sans-serif;font-size:.86rem;color:var(--ink-soft)"><strong>Bare-numeric payloads:</strong> When a payload contains bare JSON numeric values (which KNOBE v1 treats as a spec violation), Browser Lens does not issue a hash verdict. This is a browser Lens behavior, not a protocol state. Use <a href="lens.py" class="inline">lens.py</a> for canonical verification of these files.</p>
       <p style="margin-top:14px"><strong>Conformance</strong> is reported separately from integrity. A file can be <em>verified</em> yet still carry conformance <em>warnings</em> or be <em>invalid</em>: for example a missing field, a malformed date, or multiple payload blocks. Integrity asks "is the sealed record unchanged?"; conformance asks "is it well-formed against the spec?"</p>
-      <p>This Lens matches <a href="lens.py" class="inline">lens.py</a> for conforming all-string KNOBE v1 payloads and deliberately declines hash verdicts for bare-numeric payloads, deferring to <code>lens.py</code> as canonical. The engine has been checked against 12 sealed public KNOBEs, 9 core conformance vectors, 17 adversarial hardening vectors, and 12 interpretation vectors (50 files total). For automation, audits, and the definitive result, use <a href="lens.py" class="inline">lens.py</a>, a single standard-library Python file with no dependencies. Read the algorithm in the <a href="/spec" class="inline">specification</a>.</p>
+      <p>This Lens matches <a href="lens.py" class="inline">lens.py</a> for conforming all-string KNOBE v1 payloads and deliberately declines hash verdicts for bare-numeric payloads, deferring to <code>lens.py</code> as canonical. The engine has been checked against 12 sealed public KNOBEs, 9 core conformance vectors, 17 adversarial hardening vectors, and 15 interpretation vectors (53 files total). For automation, audits, and the definitive result, use <a href="lens.py" class="inline">lens.py</a>, a single standard-library Python file with no dependencies. Read the algorithm in the <a href="/spec" class="inline">specification</a>.</p>
     </section>
 
   </div>
@@ -312,7 +312,7 @@ footer .fclaim{font-family:Georgia,serif;font-style:italic;color:var(--moss-deep
 <!-- ============================================================= -->
 <!-- KNOBE verification engine, kept in step with lens.py and      -->
 <!-- knobe-core.js. Checked (Nov 2026, Node harness, not in CI)    -->
-<!-- against the 50 published test files; declines bare-numeric    -->
+<!-- against the 53 published test files; declines bare-numeric    -->
 <!-- payloads by design.                                           -->
 <!-- ============================================================= -->
 <script>
@@ -660,8 +660,20 @@ footer .fclaim{font-family:Georgia,serif;font-style:italic;color:var(--moss-deep
     return {level:"valid",issues:[]};
   }
 
-  function findBlocks(raw){
-    const re=/(?:^|\n)-----BEGIN KNOBE B64-----\n([\s\S]*?)\n-----END KNOBE B64-----/g;
+  // The line ending BEGIN marker lines are read with: a bare LF if any line
+  // of the file is the marker text followed by LF with no CR before it,
+  // otherwise CRLF (ERRATA E15). In a file read in the LF form, a CRLF-form
+  // marker line is ordinary text.
+  const BEGIN_MARKER='-----BEGIN KNOBE B64-----';
+  function beginMarkerEol(raw){
+    const lfLine=BEGIN_MARKER+'\n';
+    return (raw.startsWith(lfLine)||raw.includes('\n'+lfLine))?'\n':'\r\n';
+  }
+
+  function findBlocks(raw, beginEol){
+    const re=beginEol==='\n'
+      ? /(?:^|\n)-----BEGIN KNOBE B64-----\n([\s\S]*?)\n-----END KNOBE B64-----/g
+      : /(?:^|\n)-----BEGIN KNOBE B64-----\r\n([\s\S]*?)\n-----END KNOBE B64-----/g;
     const out=[]; let m;
     while((m=re.exec(raw))!==null) out.push(m[1]);
     return out;
@@ -674,7 +686,8 @@ footer .fclaim{font-family:Georgia,serif;font-style:italic;color:var(--moss-deep
     try { raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes); }
     catch(e){ return unreadable("file is not valid UTF-8", []); }
 
-    const blocks=findBlocks(raw);
+    const beginEol=beginMarkerEol(raw);
+    const blocks=findBlocks(raw, beginEol);
     if(blocks.length===0) return unreadable("no payload block found", blocks);
 
     let payload;
@@ -731,7 +744,7 @@ footer .fclaim{font-family:Georgia,serif;font-style:italic;color:var(--moss-deep
 
     let body_verified="omitted";
     if(state==="verified" && ('body_hash'in payload) && blocks.length===1){
-      const marker='\n-----BEGIN KNOBE B64-----\n';
+      const marker='\n'+BEGIN_MARKER+beginEol;
       const pre=raw.slice(0, raw.lastIndexOf(marker));
       const bodyStart=findBodyStart(pre);
       if(bodyStart===null) return unreadable("body_hash present but YAML frontmatter delimiters not found", blocks, payload);
